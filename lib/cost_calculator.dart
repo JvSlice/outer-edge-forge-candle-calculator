@@ -72,6 +72,8 @@ class CostAssumptions {
     this.wickUnitCost = '',
     this.vesselCost = '',
     this.additionalCost = '0',
+    this.secondaryWaxPrice = '',
+    this.secondaryWaxPounds = '',
   });
 
   final String waxPrice;
@@ -80,6 +82,8 @@ class CostAssumptions {
   final String wickUnitCost;
   final String vesselCost;
   final String additionalCost;
+  final String secondaryWaxPrice;
+  final String secondaryWaxPounds;
 
   CostAssumptions copyWith({
     String? waxPrice,
@@ -88,6 +92,8 @@ class CostAssumptions {
     String? wickUnitCost,
     String? vesselCost,
     String? additionalCost,
+    String? secondaryWaxPrice,
+    String? secondaryWaxPounds,
   }) => CostAssumptions(
     waxPrice: waxPrice ?? this.waxPrice,
     waxPounds: waxPounds ?? this.waxPounds,
@@ -95,6 +101,8 @@ class CostAssumptions {
     wickUnitCost: wickUnitCost ?? this.wickUnitCost,
     vesselCost: vesselCost ?? this.vesselCost,
     additionalCost: additionalCost ?? this.additionalCost,
+    secondaryWaxPrice: secondaryWaxPrice ?? this.secondaryWaxPrice,
+    secondaryWaxPounds: secondaryWaxPounds ?? this.secondaryWaxPounds,
   );
 
   /// Keep a bottle price only while its fragrance occupies the same slot.
@@ -115,6 +123,8 @@ class CostAssumptions {
     'wickUnitCost': wickUnitCost,
     'vesselCost': vesselCost,
     'additionalCost': additionalCost,
+    'secondaryWaxPrice': secondaryWaxPrice,
+    'secondaryWaxPounds': secondaryWaxPounds,
   };
 
   factory CostAssumptions.fromJson(Object? value) {
@@ -133,6 +143,12 @@ class CostAssumptions {
       wickUnitCost: _field(map, 'wickUnitCost'),
       vesselCost: _field(map, 'vesselCost'),
       additionalCost: _field(map, 'additionalCost'),
+      secondaryWaxPrice: map['secondaryWaxPrice'] == null
+          ? ''
+          : _field(map, 'secondaryWaxPrice'),
+      secondaryWaxPounds: map['secondaryWaxPounds'] == null
+          ? ''
+          : _field(map, 'secondaryWaxPounds'),
     );
     _checkNumber(assumptions.waxPrice, 'Wax price', allowZero: true);
     _checkNumber(assumptions.waxPounds, 'Wax package weight');
@@ -142,6 +158,15 @@ class CostAssumptions {
       assumptions.additionalCost,
       'Additional cost',
       allowZero: true,
+    );
+    _checkNumber(
+      assumptions.secondaryWaxPrice,
+      'Secondary wax price',
+      allowZero: true,
+    );
+    _checkNumber(
+      assumptions.secondaryWaxPounds,
+      'Secondary wax package weight',
     );
     return assumptions;
   }
@@ -174,23 +199,27 @@ class CostResult {
     required this.fragranceGramsBatch,
     required this.fragranceGramsEach,
     required this.waxCost,
+    required this.secondaryWaxCost,
     required this.fragranceCosts,
     required this.wickCost,
     required this.vesselCost,
     required this.additionalCost,
     required this.containerCount,
     required this.missing,
+    required this.secondaryWaxGramsBatch,
   });
 
   final double waxGramsBatch;
   final double fragranceGramsBatch;
   final List<double> fragranceGramsEach;
   final double? waxCost;
+  final double? secondaryWaxCost;
   final List<double?> fragranceCosts;
   final double? wickCost;
   final double? vesselCost;
   final double? additionalCost;
   final int containerCount;
+  final double secondaryWaxGramsBatch;
   final List<String> missing;
 
   double? get fragranceCost => fragranceCosts.every((item) => item != null)
@@ -200,13 +229,19 @@ class CostResult {
   double? get materialCostPerContainer {
     final fragrance = fragranceCost;
     if (waxCost == null ||
+        secondaryWaxCost == null ||
         fragrance == null ||
         wickCost == null ||
         vesselCost == null ||
         additionalCost == null) {
       return null;
     }
-    return waxCost! + fragrance + wickCost! + vesselCost! + additionalCost!;
+    return waxCost! +
+        secondaryWaxCost! +
+        fragrance +
+        wickCost! +
+        vesselCost! +
+        additionalCost!;
   }
 
   double? get materialCostBatch => materialCostPerContainer == null
@@ -253,11 +288,13 @@ class CostCalculator {
     required int wickQuantity,
     required int containerCount,
     required CostAssumptions costs,
+    double secondaryWaxGrams = 0,
+    double? fragranceWaxGrams,
   }) {
     if (!waxGrams.isFinite ||
-        waxGrams <= 0 ||
-        loadPercent < 6 ||
-        loadPercent > 10 ||
+        waxGrams < 0 ||
+        loadPercent < 1 ||
+        loadPercent > 50 ||
         wickQuantity <= 0 ||
         containerCount <= 0 ||
         CandleCalculator.parseBlendPercentages(
@@ -267,18 +304,46 @@ class CostCalculator {
         costs.fragrances.length != shares.length) {
       throw ArgumentError('Invalid candle quantities or fragrance blend.');
     }
+    final totalWaxEach = fragranceWaxGrams ?? waxGrams;
+    if (!totalWaxEach.isFinite ||
+        totalWaxEach <= 0 ||
+        !secondaryWaxGrams.isFinite ||
+        secondaryWaxGrams < 0) {
+      throw ArgumentError('Invalid wax quantities.');
+    }
     final gramsEach = CandleCalculator.blendAmounts(
-      CandleCalculator.fragrancePerContainer(waxGrams, loadPercent),
+      CandleCalculator.fragrancePerContainer(totalWaxEach, loadPercent),
       shares,
     );
     final missing = <String>[];
     final waxPrice = nonnegative(costs.waxPrice);
     final waxPounds = positive(costs.waxPounds);
-    if (waxPrice == null) missing.add('wax purchase price');
-    if (waxPounds == null) missing.add('wax package weight (lb)');
-    final waxCost = waxPrice == null || waxPounds == null
+    if (waxGrams == 0) {
+      // A 100% secondary-wax recipe has no primary-wax purchase cost.
+      // Keep the zero component complete without asking for unused inputs.
+    } else {
+      if (waxPrice == null) missing.add('wax purchase price');
+      if (waxPounds == null) missing.add('wax package weight (lb)');
+    }
+    final waxCost = waxGrams == 0
+        ? 0.0
+        : waxPrice == null || waxPounds == null
         ? null
         : waxGrams * waxPrice / (waxPounds * gramsPerPound);
+    double? secondaryWaxCost = 0;
+    if (secondaryWaxGrams > 0) {
+      final secondaryPrice = nonnegative(costs.secondaryWaxPrice);
+      final secondaryPounds = positive(costs.secondaryWaxPounds);
+      if (secondaryPrice == null) missing.add('secondary wax purchase price');
+      if (secondaryPounds == null) {
+        missing.add('secondary wax package weight (lb)');
+      }
+      secondaryWaxCost = secondaryPrice == null || secondaryPounds == null
+          ? null
+          : secondaryWaxGrams *
+                secondaryPrice /
+                (secondaryPounds * gramsPerPound);
+    }
     final fragranceCosts = <double?>[];
     for (var index = 0; index < shares.length; index++) {
       final bottle = costs.fragrances[index];
@@ -318,22 +383,25 @@ class CostCalculator {
       missing.add('additional cost (enter 0 if none)');
     }
     final result = CostResult(
-      waxGramsBatch: waxGrams * containerCount,
+      waxGramsBatch: totalWaxEach * containerCount,
       fragranceGramsBatch: gramsEach.reduce((a, b) => a + b) * containerCount,
       fragranceGramsEach: gramsEach,
       waxCost: waxCost,
+      secondaryWaxCost: secondaryWaxCost,
       fragranceCosts: fragranceCosts,
       wickCost: wickUnitCost == null ? null : wickUnitCost * wickQuantity,
       vesselCost: vesselCost,
       additionalCost: additionalCost,
       containerCount: containerCount,
       missing: missing,
+      secondaryWaxGramsBatch: secondaryWaxGrams * containerCount,
     );
     if ([
       result.waxGramsBatch,
       result.fragranceGramsBatch,
       ...result.fragranceGramsEach,
       if (result.waxCost != null) result.waxCost!,
+      if (result.secondaryWaxCost != null) result.secondaryWaxCost!,
       ...result.fragranceCosts.whereType<double>(),
       if (result.wickCost != null) result.wickCost!,
       if (result.vesselCost != null) result.vesselCost!,

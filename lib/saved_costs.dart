@@ -206,7 +206,15 @@ String costCalculationsCsv(List<SavedCostCalculation> records) {
       'Updated date',
       'Batch containers',
       'Wax type',
-      'Wax g/container',
+      'Product type',
+      'Wax / primary wax g/container',
+      'Secondary wax g/container',
+      'Primary wax g/batch',
+      'Secondary wax g/batch',
+      'Secondary wax type',
+      'Secondary wax %',
+      'Secondary wax price USD',
+      'Secondary wax package lb',
       'Fragrance load %',
       'Fragrance names',
       'Fragrance shares %',
@@ -222,12 +230,14 @@ String costCalculationsCsv(List<SavedCostCalculation> records) {
       'Vessel cost USD/container',
       'Additional cost USD/container',
       'Wax cost USD/container',
+      'Secondary wax cost USD/container',
       'Fragrance cost USD/container',
       'Wick cost USD/container',
       'Vessel cost USD/container',
       'Additional cost USD/container',
       'Material total USD/container',
       'Wax cost USD/batch',
+      'Secondary wax cost USD/batch',
       'Fragrance cost USD/batch',
       'Material total USD/batch',
       'Status',
@@ -243,11 +253,18 @@ List<Object?> _csvCostRow(SavedCostCalculation record) {
   final shares = r.fragrances
       .map((f) => double.tryParse(f.percent) ?? 0)
       .toList();
+  final combinedWaxEach = double.parse(r.waxGrams);
+  final secondaryWaxEach = r.productType == 'waxMelt'
+      ? combinedWaxEach * double.parse(r.secondaryWaxPercent) / 100
+      : 0.0;
+  final primaryWaxEach = combinedWaxEach - secondaryWaxEach;
   final result = CostCalculator.calculate(
-    waxGrams: double.parse(r.waxGrams),
+    waxGrams: primaryWaxEach,
+    secondaryWaxGrams: secondaryWaxEach,
+    fragranceWaxGrams: combinedWaxEach,
     loadPercent: r.loadPercent,
     shares: shares,
-    wickQuantity: int.parse(r.wickQuantity),
+    wickQuantity: r.productType == 'waxMelt' ? 1 : int.parse(r.wickQuantity),
     containerCount: record.containerCount,
     costs: costs,
   );
@@ -260,7 +277,15 @@ List<Object?> _csvCostRow(SavedCostCalculation record) {
     record.updatedAt.toIso8601String(),
     record.containerCount,
     r.waxType,
-    r.waxGrams,
+    r.productType,
+    primaryWaxEach,
+    secondaryWaxEach,
+    primaryWaxEach * record.containerCount,
+    secondaryWaxEach * record.containerCount,
+    r.productType == 'waxMelt' ? r.secondaryWaxType : '',
+    r.productType == 'waxMelt' ? r.secondaryWaxPercent : '',
+    costs.secondaryWaxPrice,
+    costs.secondaryWaxPounds,
     r.loadPercent,
     r.fragrances.map((f) => f.name).join(' | '),
     r.fragrances.map((f) => f.percent).join(' | '),
@@ -276,6 +301,7 @@ List<Object?> _csvCostRow(SavedCostCalculation record) {
     costs.vesselCost,
     costs.additionalCost,
     money(result.waxCost),
+    money(result.secondaryWaxCost),
     money(result.fragranceCost),
     money(result.wickCost),
     money(result.vesselCost),
@@ -283,6 +309,11 @@ List<Object?> _csvCostRow(SavedCostCalculation record) {
     money(result.materialCostPerContainer),
     money(
       result.waxCost == null ? null : result.waxCost! * record.containerCount,
+    ),
+    money(
+      result.secondaryWaxCost == null
+          ? null
+          : result.secondaryWaxCost! * record.containerCount,
     ),
     money(
       result.fragranceCost == null

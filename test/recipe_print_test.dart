@@ -46,6 +46,30 @@ void main() {
     expect(data.fragrances.every((part) => part.batchGrams == null), isTrue);
   });
 
+  test('wax-melt print data identifies both wax portions and finished weight', () {
+    final data = RecipePrintData.forBatch(
+      const CandleRecipe(
+        id: 'melt-print',
+        name: 'Cedar clamshell',
+        productType: 'waxMelt',
+        waxType: 'Primary Soy',
+        secondaryWaxType: '4625',
+        secondaryWaxPercent: '20',
+        waxGrams: '100',
+        loadPercent: 10,
+        fragrances: [FragrancePart(name: 'Cedar', percent: '75')],
+      ),
+      5,
+    );
+    expect(data.isWaxMelt, isTrue);
+    expect(data.primaryWaxPerContainer, 80);
+    expect(data.secondaryWaxPerContainer, 20);
+    expect(data.primaryWaxBatch, 400);
+    expect(data.secondaryWaxBatch, 100);
+    expect(data.finishedPerContainer, 110);
+    expect(data.finishedBatch, 550);
+  });
+
   test('batch size must be a positive whole number', () {
     const recipe = CandleRecipe(id: 'print-example');
     expect(() => RecipePrintData.forBatch(recipe, 0), throwsArgumentError);

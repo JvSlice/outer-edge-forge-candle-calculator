@@ -98,6 +98,45 @@ void main() {
     },
   );
 
+  test('wax-melt CSV exports both wax quantities and costs', () {
+    final now = DateTime.utc(2026, 10, 25);
+    const recipe = CandleRecipe(
+      id: 'melt',
+      name: 'Clamshell',
+      productType: 'waxMelt',
+      waxType: 'Soy',
+      waxGrams: '100',
+      secondaryWaxType: '4625',
+      secondaryWaxPercent: '25',
+      loadPercent: 10,
+      fragrances: [FragrancePart(name: 'Cedar', percent: '100')],
+      costs: CostAssumptions(
+        waxPrice: '45',
+        waxPounds: '10',
+        secondaryWaxPrice: '30',
+        secondaryWaxPounds: '10',
+        fragrances: [FragranceBottle(price: '10', size: '4')],
+        wickUnitCost: '0',
+        vesselCost: '0.20',
+        additionalCost: '0',
+      ),
+    );
+    final csv = costCalculationsCsv([
+      SavedCostCalculation(
+        id: 'melt-cost',
+        name: 'Melt cost',
+        recipeSnapshot: recipe,
+        containerCount: 5,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ]);
+    expect(csv, contains('Wax / primary wax g/container'));
+    expect(csv, contains('Secondary wax g/container'));
+    expect(csv, contains('Secondary wax cost USD/batch'));
+    expect(csv, contains('"75.0","25.0","375.0","125.0"'));
+  });
+
   test('PDF generation creates a printable snapshot report', () async {
     final bytes = await CostPdfDocument.build(
       _sample(SavedCostRepository(store: _MemoryCostStore())),

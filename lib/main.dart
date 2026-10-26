@@ -10,6 +10,7 @@ import 'fragrance_share_sliders.dart';
 import 'recipe.dart';
 import 'recipe_pages.dart';
 import 'recipe_repository.dart';
+import 'wax_melt_page.dart';
 
 void main() => runApp(const CandleApp());
 
@@ -450,6 +451,14 @@ class _CandleHomeState extends State<CandleHome> {
     }
   }
 
+  Future<void> _openWaxMelts() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => WaxMeltPage(repository: _recipeRepository),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) =>
       _started ? _buildCalculator() : _buildWelcome();
@@ -609,6 +618,12 @@ class _CandleHomeState extends State<CandleHome> {
                         onPressed: _saveAsRecipe,
                         icon: const Icon(Icons.bookmark_add_outlined),
                         label: const Text('Save as Recipe'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('wax-melts-button'),
+                        onPressed: _openWaxMelts,
+                        icon: const Icon(Icons.local_fire_department_outlined),
+                        label: const Text('Wax Melts / Clamshells'),
                       ),
                       if (_activeRecipe != null) ...[
                         Text(

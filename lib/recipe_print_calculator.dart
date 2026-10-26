@@ -6,6 +6,7 @@ class RecipePrintData {
   RecipePrintData._({required this.recipe, required this.batchCount}) {
     waxPerContainer = CandleCalculator.parseWaxGrams(recipe.waxGrams);
     final wax = waxPerContainer;
+    isWaxMelt = recipe.productType == 'waxMelt';
     fragrancePerContainer = wax == null
         ? null
         : CandleCalculator.fragrancePerContainer(wax, recipe.loadPercent);
@@ -13,6 +14,28 @@ class RecipePrintData {
     batchFragrance = fragrancePerContainer == null
         ? null
         : fragrancePerContainer! * batchCount;
+    primaryWaxPerContainer = wax == null
+        ? null
+        : isWaxMelt
+        ? wax *
+              (100 - (double.tryParse(recipe.secondaryWaxPercent) ?? 20)) /
+              100
+        : wax;
+    secondaryWaxPerContainer = wax == null || !isWaxMelt
+        ? (isWaxMelt ? null : 0)
+        : wax * (double.tryParse(recipe.secondaryWaxPercent) ?? 20) / 100;
+    finishedPerContainer = wax == null || fragrancePerContainer == null
+        ? null
+        : wax + fragrancePerContainer!;
+    primaryWaxBatch = primaryWaxPerContainer == null
+        ? null
+        : primaryWaxPerContainer! * batchCount;
+    secondaryWaxBatch = secondaryWaxPerContainer == null
+        ? null
+        : secondaryWaxPerContainer! * batchCount;
+    finishedBatch = finishedPerContainer == null
+        ? null
+        : finishedPerContainer! * batchCount;
     final shares = CandleCalculator.parseBlendPercentages(
       recipe.fragrances.map((part) => part.percent).toList(),
     );
@@ -44,7 +67,14 @@ class RecipePrintData {
 
   final CandleRecipe recipe;
   final int batchCount;
+  late final bool isWaxMelt;
   late final double? waxPerContainer;
+  late final double? primaryWaxPerContainer;
+  late final double? secondaryWaxPerContainer;
+  late final double? finishedPerContainer;
+  late final double? primaryWaxBatch;
+  late final double? secondaryWaxBatch;
+  late final double? finishedBatch;
   late final double? fragrancePerContainer;
   late final double? batchWax;
   late final double? batchFragrance;

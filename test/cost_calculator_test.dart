@@ -159,6 +159,54 @@ void main() {
     );
   });
 
+  test('wax-melt cost inputs price both waxes without wick material', () {
+    final result = CostCalculator.calculate(
+      waxGrams: 75,
+      secondaryWaxGrams: 25,
+      fragranceWaxGrams: 100,
+      loadPercent: 10,
+      shares: [100],
+      wickQuantity: 1,
+      containerCount: 5,
+      costs: const CostAssumptions(
+        waxPrice: '45',
+        waxPounds: '10',
+        secondaryWaxPrice: '30',
+        secondaryWaxPounds: '10',
+        fragrances: [FragranceBottle(price: '10', size: '4')],
+        wickUnitCost: '0',
+        vesselCost: '0.20',
+        additionalCost: '0',
+      ),
+    );
+    expect(result.waxCost, closeTo(75 * 45 / (10 * 453.59237), 1e-12));
+    expect(result.secondaryWaxCost, closeTo(25 * 30 / (10 * 453.59237), 1e-12));
+    expect(result.wickCost, 0);
+    expect(result.waxGramsBatch, 500);
+    expect(result.secondaryWaxGramsBatch, 125);
+    expect(result.fragranceGramsBatch, 50);
+
+    final allSecondary = CostCalculator.calculate(
+      waxGrams: 0,
+      secondaryWaxGrams: 100,
+      fragranceWaxGrams: 100,
+      loadPercent: 10,
+      shares: [100],
+      wickQuantity: 1,
+      containerCount: 1,
+      costs: const CostAssumptions(
+        secondaryWaxPrice: '30',
+        secondaryWaxPounds: '10',
+        fragrances: [FragranceBottle(price: '10', size: '4')],
+        wickUnitCost: '0',
+        vesselCost: '0',
+        additionalCost: '0',
+      ),
+    );
+    expect(allSecondary.waxCost, 0);
+    expect(allSecondary.missing, isEmpty);
+  });
+
   test('renaming a fragrance clears only its bottle assumption', () {
     const costs = CostAssumptions(
       fragrances: [

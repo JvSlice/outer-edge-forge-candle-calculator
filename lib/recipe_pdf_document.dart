@@ -83,7 +83,9 @@ class RecipePdfDocument {
                 ),
                 pw.SizedBox(height: 3),
                 pw.Text(
-                  'Candle Recipe',
+                  data.isWaxMelt
+                      ? 'Wax Melt / Clamshell Recipe'
+                      : 'Candle Recipe',
                   style: pw.TextStyle(
                     fontSize: 20,
                     fontWeight: pw.FontWeight.bold,
@@ -107,7 +109,10 @@ class RecipePdfDocument {
         style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 10),
       ),
       pw.SizedBox(height: 16),
-      _section('Container and wax'),
+      _section(
+        data.isWaxMelt ? 'Wax melt container and fill' : 'Container and wax',
+      ),
+      if (data.isWaxMelt) _field('Product type', 'Wax Melt / Clamshell'),
       _field('Container type / name', _value(recipe.containerName)),
       _field(
         'Container size',
@@ -115,9 +120,50 @@ class RecipePdfDocument {
             ? 'Not specified'
             : '${recipe.containerSize.trim()} ${recipe.containerUnit}',
       ),
-      _field('Wax type', _value(recipe.waxType)),
-      _field('Wax per container', '${_grams(data.waxPerContainer)} g'),
-      _field('Batch wax', '${_grams(data.batchWax)} g'),
+      if (data.isWaxMelt) ...[
+        _field(
+          'Primary wax',
+          '${_value(recipe.waxType)} · ${_grams(data.primaryWaxPerContainer)} g each · ${_grams(data.primaryWaxBatch)} g batch',
+        ),
+        _field(
+          'Secondary wax',
+          '${_value(recipe.secondaryWaxType)} (${recipe.secondaryWaxPercent}%) · ${_grams(data.secondaryWaxPerContainer)} g each · ${_grams(data.secondaryWaxBatch)} g batch',
+        ),
+        _field(
+          'Combined wax only',
+          '${_grams(data.waxPerContainer)} g each · ${_grams(data.batchWax)} g batch',
+        ),
+        _field(
+          'Fill input mode',
+          recipe.fillMode == 'volume'
+              ? 'Finished volume estimate'
+              : 'Measured wax-only weight',
+        ),
+        if (recipe.fillMode == 'volume') ...[
+          _field(
+            'Desired finished fill volume',
+            '${recipe.fillVolume} ${recipe.fillVolumeUnit}',
+          ),
+          _field(
+            'Wax blend density',
+            recipe.waxBlendDensity.isNotEmpty
+                ? '${recipe.waxBlendDensity} g/mL'
+                : 'Calibration: ${recipe.calibrationWaxGrams} g / ${recipe.calibrationVolume} ${recipe.calibrationVolumeUnit}',
+          ),
+          _field(
+            'Fill estimate assumption',
+            'Fragrance adds mass and negligible volume. Finished mixture weight is an estimate.',
+          ),
+        ],
+        _field(
+          'Finished mixture',
+          '${_grams(data.finishedPerContainer)} g each · ${_grams(data.finishedBatch)} g batch',
+        ),
+      ] else ...[
+        _field('Wax type', _value(recipe.waxType)),
+        _field('Wax per container', '${_grams(data.waxPerContainer)} g'),
+        _field('Batch wax', '${_grams(data.batchWax)} g'),
+      ],
       _field('Fragrance load', '${recipe.loadPercent}%'),
       _field(
         'Fragrance per container',
@@ -129,17 +175,19 @@ class RecipePdfDocument {
       _fragranceHeader(),
       for (final fragrance in data.fragrances) _fragranceRow(fragrance),
       pw.SizedBox(height: 14),
-      _section('Wicks'),
-      _field('Wick quantity', _value(recipe.wickQuantity)),
-      _field('Wick series / type', _value(recipe.wickSeries)),
-      _field('Wick size', _value(recipe.wickSize)),
-      _field(
-        'Center-to-center spacing',
-        recipe.wickSpacing.trim().isEmpty
-            ? 'Not specified'
-            : '${recipe.wickSpacing.trim()} ${recipe.wickSpacingUnit}',
-      ),
-      _field('Wick arrangement', _value(recipe.wickArrangement)),
+      if (!data.isWaxMelt) ...[
+        _section('Wicks'),
+        _field('Wick quantity', _value(recipe.wickQuantity)),
+        _field('Wick series / type', _value(recipe.wickSeries)),
+        _field('Wick size', _value(recipe.wickSize)),
+        _field(
+          'Center-to-center spacing',
+          recipe.wickSpacing.trim().isEmpty
+              ? 'Not specified'
+              : '${recipe.wickSpacing.trim()} ${recipe.wickSpacingUnit}',
+        ),
+        _field('Wick arrangement', _value(recipe.wickArrangement)),
+      ],
       pw.SizedBox(height: 14),
       _section('Temperatures and notes'),
       _field(

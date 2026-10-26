@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:outer_edge_forge_candle_calculator/cost_calculator.dart';
 import 'package:outer_edge_forge_candle_calculator/recipe.dart';
@@ -117,6 +119,48 @@ void main() {
       ).recipes.single.costs,
       isNull,
     );
+  });
+
+  test('wax melt fields and pricing survive backup roundtrip', () async {
+    final melt = const CandleRecipe(
+      id: 'melt-1',
+      name: 'Summer clamshell',
+      productType: 'waxMelt',
+      containerName: '6-cavity clamshell',
+      containerSize: '100',
+      containerUnit: 'mL',
+      waxType: 'Soy',
+      waxGrams: '81.8181818181818',
+      loadPercent: 10,
+      fragrances: [
+        FragrancePart(name: 'Cedar', percent: '75'),
+        FragrancePart(name: 'Amber', percent: '25'),
+      ],
+      secondaryWaxType: '4625',
+      secondaryWaxPercent: '20',
+      fillMode: 'volume',
+      fillVolume: '100',
+      fillVolumeUnit: 'mL',
+      waxBlendDensity: '0.9',
+    );
+    final decoded = RecipeBackup.parse(RecipeBackup([melt]).toJsonString());
+    expect(decoded.recipes.single.productType, 'waxMelt');
+    expect(decoded.recipes.single.secondaryWaxType, '4625');
+    expect(decoded.recipes.single.secondaryWaxPercent, '20');
+    expect(decoded.recipes.single.fillMode, 'volume');
+    expect(decoded.recipes.single.waxBlendDensity, '0.9');
+
+    // Backups written before productType was added remain candle recipes.
+    final oldShape = Map<String, Object>.from(twoWick.toJson())
+      ..remove('productType');
+    final oldBackup = RecipeBackup.parse(
+      jsonEncode({
+        'format': 'oef-candle-recipes',
+        'version': 1,
+        'recipes': [oldShape],
+      }),
+    );
+    expect(oldBackup.recipes.single.productType, 'candle');
   });
 
   test('import validates backup and keeps duplicates as copies', () async {

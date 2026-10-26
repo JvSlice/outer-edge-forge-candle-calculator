@@ -10,11 +10,18 @@ class CostPdfDocument {
 
   static Future<Uint8List> build(SavedCostCalculation record) async {
     final recipe = record.recipeSnapshot;
+    final isMelt = recipe.productType == 'waxMelt';
+    final combinedWax = double.parse(recipe.waxGrams);
+    final secondaryWax = isMelt
+        ? combinedWax * double.parse(recipe.secondaryWaxPercent) / 100
+        : 0.0;
     final result = CostCalculator.calculate(
-      waxGrams: double.parse(recipe.waxGrams),
+      waxGrams: combinedWax - secondaryWax,
+      secondaryWaxGrams: secondaryWax,
+      fragranceWaxGrams: combinedWax,
       loadPercent: recipe.loadPercent,
       shares: recipe.fragrances.map((f) => double.parse(f.percent)).toList(),
-      wickQuantity: int.parse(recipe.wickQuantity),
+      wickQuantity: isMelt ? 1 : int.parse(recipe.wickQuantity),
       containerCount: record.containerCount,
       costs: recipe.costs!,
     );
@@ -42,9 +49,11 @@ class CostPdfDocument {
         'Batch cost',
       ],
       [
-        recipe.waxType.isEmpty ? 'Wax' : recipe.waxType,
-        '${recipe.waxGrams} g',
-        '${result.waxGramsBatch.toStringAsFixed(2)} g',
+        isMelt
+            ? (recipe.waxType.isEmpty ? 'Primary wax' : recipe.waxType)
+            : (recipe.waxType.isEmpty ? 'Wax' : recipe.waxType),
+        '${(combinedWax - secondaryWax).toStringAsFixed(2)} g',
+        '${((combinedWax - secondaryWax) * record.containerCount).toStringAsFixed(2)} g',
         '\$${recipe.costs!.waxPrice} / ${recipe.costs!.waxPounds} lb',
         money(result.waxCost),
         money(
@@ -53,6 +62,19 @@ class CostPdfDocument {
               : result.waxCost! * record.containerCount,
         ),
       ],
+      if (isMelt)
+        [
+          recipe.secondaryWaxType,
+          '${secondaryWax.toStringAsFixed(2)} g',
+          '${(secondaryWax * record.containerCount).toStringAsFixed(2)} g',
+          '\$${recipe.costs!.secondaryWaxPrice} / ${recipe.costs!.secondaryWaxPounds} lb',
+          money(result.secondaryWaxCost),
+          money(
+            result.secondaryWaxCost == null
+                ? null
+                : result.secondaryWaxCost! * record.containerCount,
+          ),
+        ],
       for (var i = 0; i < recipe.fragrances.length; i++)
         [
           '${recipe.fragrances[i].name.isEmpty ? 'Fragrance ${i + 1}' : recipe.fragrances[i].name} (${recipe.fragrances[i].percent}%)',
@@ -66,20 +88,21 @@ class CostPdfDocument {
                 : result.fragranceCosts[i]! * record.containerCount,
           ),
         ],
+      if (!isMelt)
+        [
+          'Wicks',
+          '${recipe.wickQuantity} each',
+          '${int.parse(recipe.wickQuantity) * record.containerCount} each',
+          '\$${recipe.costs!.wickUnitCost} each',
+          money(result.wickCost),
+          money(
+            result.wickCost == null
+                ? null
+                : result.wickCost! * record.containerCount,
+          ),
+        ],
       [
-        'Wicks',
-        '${recipe.wickQuantity} each',
-        '${int.parse(recipe.wickQuantity) * record.containerCount} each',
-        '\$${recipe.costs!.wickUnitCost} each',
-        money(result.wickCost),
-        money(
-          result.wickCost == null
-              ? null
-              : result.wickCost! * record.containerCount,
-        ),
-      ],
-      [
-        'Vessel',
+        isMelt ? 'Clamshell / container' : 'Vessel',
         '1 each',
         '${record.containerCount} each',
         '\$${recipe.costs!.vesselCost} each',
@@ -114,7 +137,9 @@ class CostPdfDocument {
               pw.SizedBox(width: 42, height: 42, child: pw.Image(logo)),
               pw.SizedBox(width: 12),
               pw.Text(
-                'OUTER EDGE FORGE · MATERIAL COST',
+                isMelt
+                    ? 'OUTER EDGE FORGE · WAX MELT MATERIAL COST'
+                    : 'OUTER EDGE FORGE · MATERIAL COST',
                 style: pw.TextStyle(
                   fontSize: 15,
                   fontWeight: pw.FontWeight.bold,
@@ -129,7 +154,7 @@ class CostPdfDocument {
             style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
           ),
           pw.Text(
-            'Linked recipe: ${record.linkedRecipeName ?? 'Standalone snapshot'}',
+            'Product: ${isMelt ? 'Wax Melt / Clamshell' : 'Candle'}    Linked recipe: ${record.linkedRecipeName ?? 'Standalone snapshot'}',
           ),
           pw.Text(
             'Saved: ${record.createdAt.toLocal()}    Updated: ${record.updatedAt.toLocal()}    Batch: ${record.containerCount} containers',
@@ -171,7 +196,9 @@ class CostPdfDocument {
           ),
           pw.SizedBox(height: 12),
           pw.Text(
-            'Snapshot inputs: ${recipe.waxGrams} g wax, ${recipe.loadPercent}% fragrance load, ${recipe.wickQuantity} wicks per container. Purchase prices and quantities above are saved assumptions and are not updated from later recipe edits.',
+            isMelt
+                ? 'Snapshot inputs: ${recipe.waxGrams} g combined wax with ${recipe.secondaryWaxPercent}% ${recipe.secondaryWaxType}, ${recipe.loadPercent}% fragrance load. No wick cost is included. Purchase prices and quantities above are saved assumptions and are not updated from later recipe edits.'
+                : 'Snapshot inputs: ${recipe.waxGrams} g wax, ${recipe.loadPercent}% fragrance load, ${recipe.wickQuantity} wicks per container. Purchase prices and quantities above are saved assumptions and are not updated from later recipe edits.',
             style: const pw.TextStyle(fontSize: 8),
           ),
         ],

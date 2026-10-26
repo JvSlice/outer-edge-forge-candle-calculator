@@ -11,16 +11,19 @@ import 'recipe_file_io.dart';
 import 'recipe_pdf_actions.dart';
 import 'recipe_pdf_document.dart';
 import 'recipe_repository.dart';
+import 'wax_melt_calculator.dart';
 
 class RecipeLibraryPage extends StatefulWidget {
   const RecipeLibraryPage({
     super.key,
     required this.repository,
     required this.newRecipeTemplate,
+    this.loadProductType = 'candle',
   });
 
   final RecipeRepository repository;
   final CandleRecipe newRecipeTemplate;
+  final String loadProductType;
 
   @override
   State<RecipeLibraryPage> createState() => _RecipeLibraryPageState();
@@ -345,6 +348,7 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
                           ),
                           Text(
                             [
+                              if (recipe.productType == 'waxMelt') 'Wax Melt',
                               if (recipe.containerName.trim().isNotEmpty)
                                 recipe.containerName.trim(),
                               if (recipe.containerSize.trim().isNotEmpty)
@@ -361,8 +365,15 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
                             children: [
                               FilledButton(
                                 key: Key('load-${recipe.id}'),
-                                onPressed: () => Navigator.pop(context, recipe),
-                                child: const Text('Load'),
+                                onPressed:
+                                    recipe.productType == widget.loadProductType
+                                    ? () => Navigator.pop(context, recipe)
+                                    : null,
+                                child: Text(
+                                  recipe.productType == widget.loadProductType
+                                      ? 'Load'
+                                      : 'Open in ${recipe.productType == 'waxMelt' ? 'Wax Melts' : 'Candle'}',
+                                ),
                               ),
                               TextButton(
                                 key: Key('edit-${recipe.id}'),
@@ -420,7 +431,11 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
   late String _containerUnit;
   late String _spacingUnit;
   late String _temperatureUnit;
+  late String _fillMode;
+  late String _fillVolumeUnit;
+  late String _calibrationVolumeUnit;
   bool _saving = false;
+  bool get _isWaxMelt => widget.recipe.productType == 'waxMelt';
 
   @override
   void initState() {
@@ -442,6 +457,19 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
       ),
       'pourTemperature': TextEditingController(text: recipe.pourTemperature),
       'notes': TextEditingController(text: recipe.notes),
+      'secondaryWaxType': TextEditingController(text: recipe.secondaryWaxType),
+      'secondaryWaxPercent': TextEditingController(
+        text: recipe.secondaryWaxPercent,
+      ),
+      'fillVolume': TextEditingController(text: recipe.fillVolume),
+      'waxBlendDensity': TextEditingController(text: recipe.waxBlendDensity),
+      'calibrationVolume': TextEditingController(
+        text: recipe.calibrationVolume,
+      ),
+      'calibrationWaxGrams': TextEditingController(
+        text: recipe.calibrationWaxGrams,
+      ),
+      'meltLoadPercent': TextEditingController(text: '${recipe.loadPercent}'),
     };
     _fragranceNames = List.generate(
       3,
@@ -464,6 +492,9 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
     _containerUnit = recipe.containerUnit;
     _spacingUnit = recipe.wickSpacingUnit;
     _temperatureUnit = recipe.temperatureUnit;
+    _fillMode = recipe.fillMode;
+    _fillVolumeUnit = recipe.fillVolumeUnit;
+    _calibrationVolumeUnit = recipe.calibrationVolumeUnit;
   }
 
   @override
@@ -539,6 +570,9 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final saveLoadPercent = _isWaxMelt
+        ? int.tryParse(_text('meltLoadPercent').trim())
+        : _loadPercent;
     if (widget.requireUsableFormula) {
       final name = _text('name').trim();
       if (name.isEmpty) {
@@ -547,7 +581,8 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
         );
         return;
       }
-      if (CandleCalculator.parseWaxGrams(_text('waxGrams')) == null) {
+      if (!_isWaxMelt &&
+          CandleCalculator.parseWaxGrams(_text('waxGrams')) == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -556,6 +591,35 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
           ),
         );
         return;
+      }
+      if (_isWaxMelt) {
+        try {
+          final secondaryPercent = double.parse(
+            _text('secondaryWaxPercent').trim(),
+          );
+          WaxMeltCalculator.calculate(
+            fillMode: _fillMode,
+            waxOnlyGrams: _text('waxGrams'),
+            fillVolume: _text('fillVolume'),
+            fillVolumeUnit: _fillVolumeUnit,
+            waxBlendDensity: _text('waxBlendDensity'),
+            calibrationVolume: _text('calibrationVolume'),
+            calibrationVolumeUnit: _calibrationVolumeUnit,
+            calibrationWaxGrams: _text('calibrationWaxGrams'),
+            loadPercent: saveLoadPercent ?? 0,
+            secondaryWaxPercent: secondaryPercent,
+            fragranceShares: [
+              for (var i = 0; i < _fragranceCount; i++)
+                _fragrancePercents[i].text,
+            ],
+            containerCount: 1,
+          );
+        } catch (error) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Check the wax-melt formula: $error')),
+          );
+          return;
+        }
       }
       if (CandleCalculator.parseBlendPercentages([
             for (var index = 0; index < _fragranceCount; index++)
@@ -570,6 +634,32 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
           ),
         );
         return;
+      }
+    }
+    var waxGramsToSave = _text('waxGrams');
+    if (_isWaxMelt && _fillMode == 'volume') {
+      try {
+        final calculated = WaxMeltCalculator.calculate(
+          fillMode: _fillMode,
+          waxOnlyGrams: _text('waxGrams'),
+          fillVolume: _text('fillVolume'),
+          fillVolumeUnit: _fillVolumeUnit,
+          waxBlendDensity: _text('waxBlendDensity'),
+          calibrationVolume: _text('calibrationVolume'),
+          calibrationVolumeUnit: _calibrationVolumeUnit,
+          calibrationWaxGrams: _text('calibrationWaxGrams'),
+          loadPercent: saveLoadPercent ?? 0,
+          secondaryWaxPercent: double.parse(_text('secondaryWaxPercent')),
+          fragranceShares: [
+            for (var i = 0; i < _fragranceCount; i++)
+              _fragrancePercents[i].text,
+          ],
+          containerCount: 1,
+        );
+        waxGramsToSave = calculated.combinedWaxEach.toStringAsPrecision(15);
+      } catch (_) {
+        if (widget.requireUsableFormula) return;
+        waxGramsToSave = '';
       }
     }
     setState(() => _saving = true);
@@ -590,8 +680,8 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
         containerSize: _text('containerSize'),
         containerUnit: _containerUnit,
         waxType: _text('waxType'),
-        waxGrams: _text('waxGrams'),
-        loadPercent: _loadPercent,
+        waxGrams: waxGramsToSave,
+        loadPercent: saveLoadPercent ?? _loadPercent,
         fragrances: fragrances,
         costs: base.costs?.alignedToNames(
           base.fragrances.map((part) => part.name).toList(),
@@ -607,6 +697,15 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
         pourTemperature: _text('pourTemperature'),
         temperatureUnit: _temperatureUnit,
         notes: _text('notes'),
+        secondaryWaxType: _text('secondaryWaxType'),
+        secondaryWaxPercent: _text('secondaryWaxPercent'),
+        fillMode: _fillMode,
+        fillVolume: _text('fillVolume'),
+        fillVolumeUnit: _fillVolumeUnit,
+        waxBlendDensity: _text('waxBlendDensity'),
+        calibrationVolume: _text('calibrationVolume'),
+        calibrationWaxGrams: _text('calibrationWaxGrams'),
+        calibrationVolumeUnit: _calibrationVolumeUnit,
       );
       await widget.repository.save(recipe);
       if (mounted) Navigator.pop(context, recipe);
@@ -622,7 +721,9 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Recipe details')),
+    appBar: AppBar(
+      title: Text(_isWaxMelt ? 'Wax melt recipe details' : 'Recipe details'),
+    ),
     body: SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -637,7 +738,11 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
                   style: TextStyle(color: AppColors.muted, height: 1.4),
                 ),
                 const SizedBox(height: 22),
-                _heading('Candle and container'),
+                _heading(
+                  _isWaxMelt
+                      ? 'Wax melt and container'
+                      : 'Candle and container',
+                ),
                 _field('name', 'Recipe / candle name'),
                 _field('containerName', 'Container type / name'),
                 _field('containerSize', 'Container size', number: true),
@@ -647,22 +752,121 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
                   CandleRecipe.containerUnits,
                   (value) => _containerUnit = value,
                 ),
-                _heading('Wax and fragrances'),
-                _field('waxType', 'Wax type / name'),
-                _field(
-                  'waxGrams',
-                  'Wax weight per container (g)',
-                  number: true,
-                  helper: 'Wax alone, before fragrance.',
+                _heading(
+                  _isWaxMelt
+                      ? 'Wax blend and fragrances'
+                      : 'Wax and fragrances',
                 ),
-                _unitDropdown(
-                  'Fragrance load',
-                  '$_loadPercent%',
-                  [6, 7, 8, 9, 10].map((value) => '$value%').toList(),
-                  (value) =>
-                      _loadPercent = int.parse(value.replaceAll('%', '')),
-                  key: const Key('recipe-load-percent'),
-                ),
+                if (!_isWaxMelt) ...[
+                  _field('waxType', 'Wax type / name'),
+                  _field(
+                    'waxGrams',
+                    'Wax weight per container (g)',
+                    number: true,
+                    helper: 'Wax alone, before fragrance.',
+                  ),
+                  _unitDropdown(
+                    'Fragrance load',
+                    '$_loadPercent%',
+                    [6, 7, 8, 9, 10].map((value) => '$value%').toList(),
+                    (value) =>
+                        _loadPercent = int.parse(value.replaceAll('%', '')),
+                    key: const Key('recipe-load-percent'),
+                  ),
+                ] else ...[
+                  _field('waxType', 'Primary wax name / type'),
+                  _field('secondaryWaxType', 'Secondary wax name / type'),
+                  _field(
+                    'secondaryWaxPercent',
+                    '4625 percentage of combined wax (%)',
+                    number: true,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Remaining primary wax percentage',
+                      ),
+                      child: Text(
+                        double.tryParse(_text('secondaryWaxPercent')) == null
+                            ? '—'
+                            : '${100 - (double.tryParse(_text('secondaryWaxPercent')) ?? 0)}%',
+                      ),
+                    ),
+                  ),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('recipe-melt-fill-mode-$_fillMode'),
+                    initialValue: _fillMode,
+                    decoration: const InputDecoration(
+                      labelText: 'Fill input mode',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'weight',
+                        child: Text('Measured wax-only weight'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'volume',
+                        child: Text('Finished fill volume (estimated weight)'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _fillMode = value ?? 'weight'),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_fillMode == 'weight')
+                    _field(
+                      'waxGrams',
+                      'Combined wax-only weight per container (g)',
+                      number: true,
+                    )
+                  else ...[
+                    _field(
+                      'fillVolume',
+                      'Desired finished fill volume',
+                      number: true,
+                    ),
+                    _unitDropdown(
+                      'Fill volume unit',
+                      _fillVolumeUnit,
+                      const ['mL', 'fl oz'],
+                      (value) => _fillVolumeUnit = value,
+                      key: const Key('recipe-melt-volume-unit'),
+                    ),
+                    _field(
+                      'waxBlendDensity',
+                      'Wax-blend density (g/mL), if known',
+                      number: true,
+                    ),
+                    const Text(
+                      'Or enter a wax-only calibration. Calibration weight ÷ volume gives the wax-blend density. Volume estimates assume fragrance adds mass but negligible volume.',
+                      style: TextStyle(color: AppColors.muted, height: 1.4),
+                    ),
+                    const SizedBox(height: 10),
+                    _field(
+                      'calibrationVolume',
+                      'Calibration volume',
+                      number: true,
+                    ),
+                    _unitDropdown(
+                      'Calibration volume unit',
+                      _calibrationVolumeUnit,
+                      const ['mL', 'fl oz'],
+                      (value) => _calibrationVolumeUnit = value,
+                      key: const Key('recipe-melt-calibration-unit'),
+                    ),
+                    _field(
+                      'calibrationWaxGrams',
+                      'Measured wax-only calibration weight (g)',
+                      number: true,
+                    ),
+                  ],
+                  _field(
+                    'meltLoadPercent',
+                    'Fragrance load (% of combined wax)',
+                    number: true,
+                  ),
+                ],
                 DropdownButtonFormField<int>(
                   key: const Key('recipe-fragrance-count'),
                   initialValue: _fragranceCount,
@@ -700,22 +904,28 @@ class _RecipeEditorPageState extends State<RecipeEditorPage> {
                   keyPrefix: 'recipe-fragrance-slider',
                   onChanged: _setFragranceShares,
                 ),
-                _heading('Wicks'),
-                _field('wickQuantity', 'Wick quantity', number: true),
-                _field('wickSeries', 'Wick series / type'),
-                _field('wickSize', 'Wick size'),
-                _field('wickSpacing', 'Center-to-center spacing', number: true),
-                _unitDropdown(
-                  'Spacing unit',
-                  _spacingUnit,
-                  CandleRecipe.spacingUnits,
-                  (value) => _spacingUnit = value,
-                ),
-                _field(
-                  'wickArrangement',
-                  'Wick arrangement',
-                  helper: 'Describe the layout for three or more wicks.',
-                ),
+                if (!_isWaxMelt) ...[
+                  _heading('Wicks'),
+                  _field('wickQuantity', 'Wick quantity', number: true),
+                  _field('wickSeries', 'Wick series / type'),
+                  _field('wickSize', 'Wick size'),
+                  _field(
+                    'wickSpacing',
+                    'Center-to-center spacing',
+                    number: true,
+                  ),
+                  _unitDropdown(
+                    'Spacing unit',
+                    _spacingUnit,
+                    CandleRecipe.spacingUnits,
+                    (value) => _spacingUnit = value,
+                  ),
+                  _field(
+                    'wickArrangement',
+                    'Wick arrangement',
+                    helper: 'Describe the layout for three or more wicks.',
+                  ),
+                ],
                 _heading('Temperatures and notes'),
                 _unitDropdown(
                   'Temperature unit',

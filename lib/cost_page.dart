@@ -47,6 +47,7 @@ class _CostPageState extends State<CostPage> {
   String? _message;
   int _loadPercent = 8;
   int _fragranceCount = 1;
+  bool _waxMeltMode = false;
   late final SavedCostRepository _savedRepository;
   List<SavedCostCalculation> _savedCalculations = [];
   SavedCostCalculation? _editingSaved;
@@ -62,6 +63,10 @@ class _CostPageState extends State<CostPage> {
       'containers',
       'waxPrice',
       'waxPounds',
+      'secondaryWaxPrice',
+      'secondaryWaxPounds',
+      'secondaryWaxPercent',
+      'secondaryWaxType',
       'wickCost',
       'vesselCost',
       'additionalCost',
@@ -92,22 +97,35 @@ class _CostPageState extends State<CostPage> {
     }
   }
 
-  CandleRecipe _snapshotRecipe() => CandleRecipe(
-    id: _savedRepository.newId(),
-    name: _text('waxType').trim(),
-    waxType: _text('waxType').trim(),
-    waxGrams: _text('waxGrams').trim(),
-    loadPercent: _loadPercent,
-    fragrances: [
-      for (var i = 0; i < _fragranceCount; i++)
-        FragrancePart(
-          name: _names[i].text.trim(),
-          percent: _shares[i].text.trim(),
-        ),
-    ],
-    wickQuantity: _text('wickQuantity').trim(),
-    costs: CostAssumptions.fromJson(_costs.toJson()),
-  );
+  CandleRecipe _snapshotRecipe() {
+    final template = _loaded ?? widget.initialRecipe;
+    return template.copyWith(
+      id: _savedRepository.newId(),
+      name: template.name.trim().isNotEmpty
+          ? template.name
+          : _text('waxType').trim(),
+      waxType: _text('waxType').trim(),
+      waxGrams: _text('waxGrams').trim(),
+      loadPercent: _loadPercent,
+      fragrances: [
+        for (var i = 0; i < _fragranceCount; i++)
+          FragrancePart(
+            name: _names[i].text.trim(),
+            percent: _shares[i].text.trim(),
+          ),
+      ],
+      wickQuantity: _isWaxMelt ? '' : _text('wickQuantity').trim(),
+      secondaryWaxPercent: _isWaxMelt
+          ? _text('secondaryWaxPercent')
+          : template.secondaryWaxPercent,
+      secondaryWaxType: _isWaxMelt
+          ? _text('secondaryWaxType')
+          : template.secondaryWaxType,
+      costs: CostAssumptions.fromJson(_costs.toJson()),
+    );
+  }
+
+  bool get _isWaxMelt => _waxMeltMode;
 
   Future<void> _saveCalculation() async {
     var enteredName = _editingSaved?.name ?? _loaded?.displayName ?? '';
@@ -303,6 +321,7 @@ class _CostPageState extends State<CostPage> {
 
   void _applyRecipe(CandleRecipe recipe, {required bool linked}) {
     _loaded = linked ? recipe : null;
+    _waxMeltMode = recipe.productType == 'waxMelt';
     _fields['waxType']!.text = recipe.waxType;
     _fields['waxGrams']!.text = recipe.waxGrams;
     _fields['wickQuantity']!.text = recipe.wickQuantity;
@@ -319,7 +338,13 @@ class _CostPageState extends State<CostPage> {
         );
     _fields['waxPrice']!.text = costs.waxPrice;
     _fields['waxPounds']!.text = costs.waxPounds;
-    _fields['wickCost']!.text = costs.wickUnitCost;
+    _fields['secondaryWaxPrice']!.text = costs.secondaryWaxPrice;
+    _fields['secondaryWaxPounds']!.text = costs.secondaryWaxPounds;
+    _fields['secondaryWaxPercent']!.text = recipe.secondaryWaxPercent;
+    _fields['secondaryWaxType']!.text = recipe.secondaryWaxType;
+    _fields['wickCost']!.text = recipe.productType == 'waxMelt'
+        ? '0'
+        : costs.wickUnitCost;
     _fields['vesselCost']!.text = costs.vesselCost;
     _fields['additionalCost']!.text = costs.additionalCost;
     for (var i = 0; i < 3; i++) {
@@ -359,6 +384,8 @@ class _CostPageState extends State<CostPage> {
   CostAssumptions get _costs => CostAssumptions(
     waxPrice: _text('waxPrice'),
     waxPounds: _text('waxPounds'),
+    secondaryWaxPrice: _text('secondaryWaxPrice'),
+    secondaryWaxPounds: _text('secondaryWaxPounds'),
     fragrances: [
       for (var i = 0; i < _fragranceCount; i++)
         FragranceBottle(
@@ -369,7 +396,7 @@ class _CostPageState extends State<CostPage> {
           netGrams: _bottleFields[i]['netGrams']!.text,
         ),
     ],
-    wickUnitCost: _text('wickCost'),
+    wickUnitCost: _isWaxMelt ? '0' : _text('wickCost'),
     vesselCost: _text('vesselCost'),
     additionalCost: _text('additionalCost'),
   );
@@ -530,16 +557,29 @@ class _CostPageState extends State<CostPage> {
   Widget build(BuildContext context) {
     final wax = CandleCalculator.parseWaxGrams(_text('waxGrams'));
     final count = CandleCalculator.parseContainerCount(_text('containers'));
-    final wicks = CandleCalculator.parseContainerCount(_text('wickQuantity'));
+    final wicks = _isWaxMelt
+        ? 1
+        : CandleCalculator.parseContainerCount(_text('wickQuantity'));
+    final secondaryPercent = _isWaxMelt
+        ? double.tryParse(_text('secondaryWaxPercent').trim())
+        : 0.0;
     final shares = CandleCalculator.parseBlendPercentages([
       for (var i = 0; i < _fragranceCount; i++) _shares[i].text,
     ]);
     CostResult? result;
     String? error;
-    if (wax != null && count != null && wicks != null && shares != null) {
+    if (wax != null &&
+        count != null &&
+        wicks != null &&
+        shares != null &&
+        secondaryPercent != null &&
+        secondaryPercent >= 0 &&
+        secondaryPercent <= 100) {
       try {
         result = CostCalculator.calculate(
-          waxGrams: wax,
+          waxGrams: _isWaxMelt ? wax * (100 - secondaryPercent) / 100 : wax,
+          secondaryWaxGrams: _isWaxMelt ? wax * secondaryPercent / 100 : 0,
+          fragranceWaxGrams: wax,
           loadPercent: _loadPercent,
           shares: shares,
           wickQuantity: wicks,
@@ -550,8 +590,9 @@ class _CostPageState extends State<CostPage> {
         error = 'Amounts are too large to calculate.';
       }
     } else {
-      error =
-          'Enter positive wax grams, a positive whole-number batch and wick quantity, and blend shares totaling 100%.';
+      error = _isWaxMelt
+          ? 'Enter positive combined wax grams, valid wax percentages, a positive whole-number batch, and fragrance shares totaling 100%.'
+          : 'Enter positive wax grams, a positive whole-number batch and wick quantity, and blend shares totaling 100%.';
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Material cost calculator')),
@@ -643,22 +684,42 @@ class _CostPageState extends State<CostPage> {
                       ),
                   ]),
                   _section('Candle and batch', [
-                    _input('waxType', 'Wax type / name'),
-                    _input('waxGrams', 'Wax grams per container'),
+                    _input(
+                      'waxType',
+                      _isWaxMelt
+                          ? 'Primary wax name / type'
+                          : 'Wax type / name',
+                    ),
+                    _input(
+                      'waxGrams',
+                      _isWaxMelt
+                          ? 'Combined wax-only weight per container (g)'
+                          : 'Wax grams per container',
+                    ),
+                    if (_isWaxMelt) ...[
+                      _input('secondaryWaxType', 'Secondary wax name / type'),
+                      _input(
+                        'secondaryWaxPercent',
+                        'Secondary wax percentage of total wax (%)',
+                      ),
+                    ],
                     DropdownButtonFormField<int>(
                       key: ValueKey('cost-load-$_loadPercent'),
                       initialValue: _loadPercent,
                       decoration: const InputDecoration(
                         labelText: 'Fragrance load',
                       ),
-                      items: [6, 7, 8, 9, 10]
-                          .map(
-                            (item) => DropdownMenuItem(
-                              value: item,
-                              child: Text('$item%'),
-                            ),
-                          )
-                          .toList(),
+                      items:
+                          (_isWaxMelt
+                                  ? List<int>.generate(50, (index) => index + 1)
+                                  : [6, 7, 8, 9, 10])
+                              .map(
+                                (item) => DropdownMenuItem(
+                                  value: item,
+                                  child: Text('$item%'),
+                                ),
+                              )
+                              .toList(),
                       onChanged: (value) => setState(() {
                         _loadPercent = value ?? 8;
                         _quantitiesDirty = _loaded != null;
@@ -705,12 +766,37 @@ class _CostPageState extends State<CostPage> {
                       onChanged: _setShares,
                     ),
                     const SizedBox(height: 12),
-                    _input('wickQuantity', 'Wicks per container'),
+                    if (!_isWaxMelt)
+                      _input('wickQuantity', 'Wicks per container'),
                     _input('containers', 'Containers in batch'),
                   ]),
                   _section('Purchase prices', [
-                    _input('waxPrice', 'Wax purchase price (\$)', cost: true),
-                    _input('waxPounds', 'Wax package weight (lb)', cost: true),
+                    _input(
+                      'waxPrice',
+                      _isWaxMelt
+                          ? 'Primary wax purchase price (\$)'
+                          : 'Wax purchase price (\$)',
+                      cost: true,
+                    ),
+                    _input(
+                      'waxPounds',
+                      _isWaxMelt
+                          ? 'Primary wax package weight (lb)'
+                          : 'Wax package weight (lb)',
+                      cost: true,
+                    ),
+                    if (_isWaxMelt) ...[
+                      _input(
+                        'secondaryWaxPrice',
+                        'Secondary wax purchase price (\$)',
+                        cost: true,
+                      ),
+                      _input(
+                        'secondaryWaxPounds',
+                        'Secondary wax package weight (lb)',
+                        cost: true,
+                      ),
+                    ],
                     for (var i = 0; i < _fragranceCount; i++) ...[
                       const Divider(color: AppColors.border),
                       Text(
@@ -759,15 +845,20 @@ class _CostPageState extends State<CostPage> {
                         ),
                       ],
                     ],
-                    _input('wickCost', 'Cost per wick (\$)', cost: true),
+                    if (!_isWaxMelt)
+                      _input('wickCost', 'Cost per wick (\$)', cost: true),
                     _input(
                       'vesselCost',
-                      'Vessel cost per container (\$)',
+                      _isWaxMelt
+                          ? 'Clamshell / container cost (\$ each)'
+                          : 'Vessel cost per container (\$)',
                       cost: true,
                     ),
                     _input(
                       'additionalCost',
-                      'Additional cost per container (\$)',
+                      _isWaxMelt
+                          ? 'Label / optional packaging cost (\$ each)'
+                          : 'Additional cost per container (\$)',
                       cost: true,
                     ),
                     const Text(
@@ -787,7 +878,17 @@ class _CostPageState extends State<CostPage> {
                         key: const Key('cost-missing'),
                         style: const TextStyle(color: AppColors.error),
                       ),
-                    _resultRow('Wax', result?.waxCost, suffix: ' \$'),
+                    _resultRow(
+                      _isWaxMelt ? 'Primary wax' : 'Wax',
+                      result?.waxCost,
+                      suffix: ' \$',
+                    ),
+                    if (_isWaxMelt)
+                      _resultRow(
+                        '${_text('secondaryWaxType')} (${_text('secondaryWaxPercent')}%)',
+                        result?.secondaryWaxCost,
+                        suffix: ' \$',
+                      ),
                     for (var i = 0; i < _fragranceCount; i++)
                       _resultRow(
                         '${_names[i].text.trim().isEmpty ? 'Fragrance ${i + 1}' : _names[i].text.trim()} (${result?.fragranceGramsEach[i].toStringAsFixed(2) ?? '—'} g)',
@@ -799,7 +900,8 @@ class _CostPageState extends State<CostPage> {
                       result?.fragranceCost,
                       suffix: ' \$',
                     ),
-                    _resultRow('Wicks', result?.wickCost, suffix: ' \$'),
+                    if (!_isWaxMelt)
+                      _resultRow('Wicks', result?.wickCost, suffix: ' \$'),
                     _resultRow('Vessel', result?.vesselCost, suffix: ' \$'),
                     _resultRow(
                       'Additional',
@@ -835,12 +937,20 @@ class _CostPageState extends State<CostPage> {
                       ),
                     const Divider(color: AppColors.border),
                     _resultRow(
-                      'Batch wax cost',
+                      _isWaxMelt ? 'Batch primary wax cost' : 'Batch wax cost',
                       result == null || result.waxCost == null
                           ? null
                           : result.waxCost! * result.containerCount,
                       suffix: ' \$',
                     ),
+                    if (_isWaxMelt)
+                      _resultRow(
+                        'Batch secondary wax cost',
+                        result == null || result.secondaryWaxCost == null
+                            ? null
+                            : result.secondaryWaxCost! * result.containerCount,
+                        suffix: ' \$',
+                      ),
                     for (var i = 0; i < _fragranceCount; i++)
                       _resultRow(
                         'Fragrance ${i + 1} batch cost',
@@ -856,13 +966,14 @@ class _CostPageState extends State<CostPage> {
                           : result.fragranceCost! * result.containerCount,
                       suffix: ' \$',
                     ),
-                    _resultRow(
-                      'Batch wick cost',
-                      result == null || result.wickCost == null
-                          ? null
-                          : result.wickCost! * result.containerCount,
-                      suffix: ' \$',
-                    ),
+                    if (!_isWaxMelt)
+                      _resultRow(
+                        'Batch wick cost',
+                        result == null || result.wickCost == null
+                            ? null
+                            : result.wickCost! * result.containerCount,
+                        suffix: ' \$',
+                      ),
                     _resultRow(
                       'Batch vessel cost',
                       result == null || result.vesselCost == null
