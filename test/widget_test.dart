@@ -30,6 +30,40 @@ void main() {
   String value(WidgetTester tester, String key) =>
       tester.widget<Text>(find.byKey(Key(key))).data!;
 
+  testWidgets('phone wick guide scrolls and preserves the batch', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await openCalculator(tester);
+    final wax = find.byKey(const Key('wax-weight'));
+    final count = find.byKey(const Key('container-count'));
+    await tester.enterText(wax, '157.5');
+    await tester.enterText(count, '4');
+    await tester.pumpAndSettle();
+
+    final entry = find.text('Premier 700 Wick Guide');
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('starting points'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    final source = find.textContaining('Black Tie Barn Premier');
+    expect(source.hitTestable(), findsNothing);
+    await tester.ensureVisible(source);
+    await tester.pumpAndSettle();
+    expect(source.hitTestable(), findsOneWidget);
+    expect(find.textContaining('798, 799').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(wax).controller!.text, '157.5');
+    expect(tester.widget<TextField>(count).controller!.text, '4');
+  });
+
   for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
     testWidgets('welcome opens with $key', (tester) async {
       await tester.pumpWidget(app());

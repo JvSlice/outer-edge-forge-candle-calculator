@@ -7,6 +7,7 @@ import 'candle_calculator.dart';
 import 'cost_page.dart';
 import 'fragrance_ratios.dart';
 import 'fragrance_share_sliders.dart';
+import 'premier_guide.dart';
 import 'recipe.dart';
 import 'recipe_pages.dart';
 import 'recipe_repository.dart';
@@ -25,6 +26,8 @@ class CandleApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
+      // Keep text readable when web fonts are unavailable offline.
+      fontFamilyFallback: const ['DejaVu Sans'],
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: const ColorScheme.dark(
@@ -624,6 +627,15 @@ class _CandleHomeState extends State<CandleHome> {
                         onPressed: _openWaxMelts,
                         icon: const Icon(Icons.local_fire_department_outlined),
                         label: const Text('Wax Melts / Clamshells'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const PremierGuide(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.menu_book_outlined),
+                        label: const Text(PremierGuide.title),
                       ),
                       if (_activeRecipe != null) ...[
                         Text(
