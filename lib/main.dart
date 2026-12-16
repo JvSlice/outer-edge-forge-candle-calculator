@@ -7,6 +7,8 @@ import 'candle_calculator.dart';
 import 'cost_page.dart';
 import 'fragrance_ratios.dart';
 import 'fragrance_share_sliders.dart';
+import 'liquid_batch.dart';
+import 'liquid_page.dart';
 import 'premier_guide.dart';
 import 'recipe.dart';
 import 'recipe_pages.dart';
@@ -637,6 +639,20 @@ class _CandleHomeState extends State<CandleHome> {
                         icon: const Icon(Icons.menu_book_outlined),
                         label: const Text(PremierGuide.title),
                       ),
+                      for (final product in LiquidProduct.values)
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => LiquidPage(product: product),
+                            ),
+                          ),
+                          icon: Icon(switch (product) {
+                            LiquidProduct.linen => Icons.water_drop_outlined,
+                            LiquidProduct.foam => Icons.soap_outlined,
+                            LiquidProduct.perfume => Icons.air,
+                          }),
+                          label: Text(product.title),
+                        ),
                       if (_activeRecipe != null) ...[
                         Text(
                           'Loaded: ${_activeRecipe!.displayName}',
