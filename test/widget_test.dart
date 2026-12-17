@@ -213,6 +213,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('recipes-button')));
     await tester.tap(find.byKey(const Key('recipes-button')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(Key('load-${saved.id}')), 300);
     expect(find.byKey(Key('load-${saved.id}')), findsOneWidget);
     expect(find.text('Autumn 142'), findsOneWidget);
     await tester.ensureVisible(find.byKey(Key('load-${saved.id}')));
@@ -723,6 +724,10 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('select-pdf-two')),
+      300,
+    );
     await tester.tap(find.byKey(const Key('select-pdf-two')));
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
@@ -732,5 +737,51 @@ void main() {
       'First PDF recipe',
       'Second PDF recipe',
     });
+  });
+
+  testWidgets('recipe libraries show only their product type', (tester) async {
+    final repository = RecipeRepository(_MemoryStore());
+    await repository.save(
+      const CandleRecipe(id: 'library-candle', name: 'Candle formula'),
+    );
+    await repository.save(
+      const CandleRecipe(
+        id: 'library-melt',
+        name: 'Melt formula',
+        productType: 'waxMelt',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RecipeLibraryPage(
+          repository: repository,
+          newRecipeTemplate: const CandleRecipe(id: 'candle-template'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Saved Candle recipes'), findsOneWidget);
+    expect(find.text('Candle formula'), findsOneWidget);
+    expect(find.text('Melt formula'), findsNothing);
+    expect(find.text('Create Candle recipe'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RecipeLibraryPage(
+          repository: repository,
+          newRecipeTemplate: const CandleRecipe(
+            id: 'melt-template',
+            productType: 'waxMelt',
+          ),
+          loadProductType: 'waxMelt',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Saved Wax melt recipes'), findsOneWidget);
+    expect(find.text('Melt formula'), findsOneWidget);
+    expect(find.text('Candle formula'), findsNothing);
+    expect(find.text('Create Wax melt recipe'), findsOneWidget);
   });
 }

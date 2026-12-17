@@ -302,7 +302,7 @@ class _WaxMeltPageState extends State<WaxMeltPage> {
     if (!mounted || saved == null) return;
     setState(() {
       _applyRecipe(saved);
-      _message = 'Saved “${saved.displayName}”. It is available in Recipes.';
+      _message = 'Saved “${saved.displayName}”. It is available in Wax Melt Recipes.';
     });
   }
 
@@ -470,7 +470,7 @@ class _WaxMeltPageState extends State<WaxMeltPage> {
                           key: const Key('melt-recipes-button'),
                           onPressed: _openRecipes,
                           icon: const Icon(Icons.book_outlined),
-                          label: const Text('Recipes'),
+                          label: const Text('Wax Melt Recipes'),
                         ),
                         OutlinedButton.icon(
                           key: const Key('melt-cost-button'),

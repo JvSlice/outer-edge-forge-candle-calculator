@@ -102,7 +102,9 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
 
   Future<void> _export() async {
     try {
-      RecipeFileIo.downloadJson(await widget.repository.exportJson());
+      RecipeFileIo.downloadJson(
+        await widget.repository.exportJson(productType: widget.loadProductType),
+      );
       if (mounted) _message('JSON backup download started.');
     } catch (error) {
       if (mounted) _message('Could not export recipes: $error');
@@ -113,14 +115,26 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
     try {
       final text = await RecipeFileIo.pickJson();
       if (text == null || !mounted) return;
-      final plan = await widget.repository.inspectImport(text);
+      final inspected = await widget.repository.inspectImport(text);
+      final matching = inspected.backup.recipes
+          .where((recipe) => recipe.productType == widget.loadProductType)
+          .toList();
+      if (matching.isEmpty) {
+        if (mounted) {
+          _message('This backup contains no ${_productLabel.toLowerCase()} recipes.');
+        }
+        return;
+      }
+      final plan = await widget.repository.inspectImport(
+        RecipeBackup(matching).toJsonString(),
+      );
       if (!mounted) return;
       final approved = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Import recipes?'),
           content: Text(
-            '${plan.count} recipe${plan.count == 1 ? '' : 's'} found. '
+            '${plan.count} ${_productLabel.toLowerCase()} recipe${plan.count == 1 ? '' : 's'} found. '
             '${plan.duplicateCount} match an existing name or ID. '
             'Every imported recipe will be added as a copy. Existing recipes will not be overwritten.',
           ),
@@ -158,8 +172,12 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
         .toLowerCase()
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return 'oef-candle-${stem.isEmpty ? 'recipes' : stem}-printout.pdf';
+    final kind = widget.loadProductType == 'waxMelt' ? 'wax-melt' : 'candle';
+    return 'oef-$kind-${stem.isEmpty ? 'recipes' : stem}-printout.pdf';
   }
+
+  String get _productLabel =>
+      widget.loadProductType == 'waxMelt' ? 'Wax melt' : 'Candle';
 
   Future<void> _makePdf(
     List<CandleRecipe> recipes, {
@@ -202,12 +220,14 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Saved recipes')),
+    appBar: AppBar(title: Text('Saved $_productLabel recipes')),
     body: SafeArea(
       child: FutureBuilder<List<CandleRecipe>>(
         future: _recipes,
         builder: (context, snapshot) {
-          final recipes = snapshot.data ?? [];
+          final recipes = (snapshot.data ?? [])
+              .where((recipe) => recipe.productType == widget.loadProductType)
+              .toList();
           final selectedRecipes = recipes
               .where((recipe) => _selectedRecipeIds.contains(recipe.id))
               .toList();
@@ -231,7 +251,7 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
                       ),
                     ),
                     icon: const Icon(Icons.add),
-                    label: const Text('Create recipe'),
+                    label: Text('Create $_productLabel recipe'),
                   ),
                   OutlinedButton.icon(
                     key: const Key('export-recipes'),
@@ -305,8 +325,8 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
               else if (snapshot.connectionState != ConnectionState.done)
                 const Center(child: CircularProgressIndicator())
               else if (recipes.isEmpty)
-                const Text(
-                  'No recipes saved yet.',
+                Text(
+                  'No ${_productLabel.toLowerCase()} recipes saved yet.',
                   style: TextStyle(color: AppColors.muted),
                 )
               else
@@ -348,7 +368,7 @@ class _RecipeLibraryPageState extends State<RecipeLibraryPage> {
                           ),
                           Text(
                             [
-                              if (recipe.productType == 'waxMelt') 'Wax Melt',
+                              _productLabel,
                               if (recipe.containerName.trim().isNotEmpty)
                                 recipe.containerName.trim(),
                               if (recipe.containerSize.trim().isNotEmpty)

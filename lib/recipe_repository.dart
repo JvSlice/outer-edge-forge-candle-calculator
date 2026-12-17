@@ -75,8 +75,11 @@ class RecipeRepository {
     await store.write(RecipeBackup(recipes).toJsonString());
   }
 
-  Future<String> exportJson() async =>
-      RecipeBackup(await load()).toJsonString();
+  Future<String> exportJson({String? productType}) async => RecipeBackup(
+    (await load())
+        .where((recipe) => productType == null || recipe.productType == productType)
+        .toList(),
+  ).toJsonString();
 
   Future<RecipeImportPlan> inspectImport(String text) async {
     final backup = RecipeBackup.parse(text);

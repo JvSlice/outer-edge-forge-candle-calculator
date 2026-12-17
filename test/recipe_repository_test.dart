@@ -163,6 +163,28 @@ void main() {
     expect(oldBackup.recipes.single.productType, 'candle');
   });
 
+  test('JSON export can be limited to one product type', () async {
+    final repository = RecipeRepository(MemoryStore());
+    await repository.save(twoWick);
+    await repository.save(
+      const CandleRecipe(
+        id: 'export-melt',
+        name: 'Summer clamshell',
+        productType: 'waxMelt',
+      ),
+    );
+
+    final candles = RecipeBackup.parse(
+      await repository.exportJson(productType: 'candle'),
+    );
+    final melts = RecipeBackup.parse(
+      await repository.exportJson(productType: 'waxMelt'),
+    );
+    expect(candles.recipes.map((recipe) => recipe.id), ['cedar-1']);
+    expect(melts.recipes.map((recipe) => recipe.id), ['export-melt']);
+    expect(RecipeBackup.parse(await repository.exportJson()).recipes, hasLength(2));
+  });
+
   test('import validates backup and keeps duplicates as copies', () async {
     final store = MemoryStore();
     final repo = RecipeRepository(store);
